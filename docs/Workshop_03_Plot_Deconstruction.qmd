@@ -1,0 +1,299 @@
+---
+title: "Workshop 3: Harbour Seal Figure Deconstruction"
+author: "Nur Imannina Binti Adam"
+format:
+  html:
+    toc: true
+    embed-resources: true
+    code-fold: true
+    code-summary: "Show R code"
+---
+
+```{r}
+#| label: setup
+#| message: false
+
+library(tidyverse)
+library(here)
+library(knitr)
+```
+
+## 1. Original figure and purpose
+
+Original source: Blundell, G. M., & Pendleton, G. W. (2015).
+*Factors Affecting Haul-Out Behavior of Harbor Seals
+(Phoca vitulina) in Tidewater Glacier Inlets in Alaska:
+Can Tourism Vessels and Seals Coexist?*
+PLOS ONE, 10(5), e0125486.
+https://doi.org/10.1371/journal.pone.0125486
+
+```{r}
+#| label: fig-original
+#| echo: false
+#| fig-cap: "Original Figure 6 from Blundell and Pendleton (2015). Vertical intervals represent 95% confidence intervals."
+#| out-width: "100%"
+
+knitr::include_graphics(
+  here::here("data", "workshop3", "original_figure.png")
+)
+```
+
+### Intended message
+
+The figure compares the estimated proportion of time radio-tagged harbour seals spent in the monitored glacial inlets across five seasonal periods in 2008–2010, alongside seasonal estimates pooled across years. Points represent estimates, and vertical bars show 95% confidence intervals. This measures presence within the inlets, regardless of whether seals were in the water or resting on ice, rather than the proportion of time spent hauled out (Blundell & Pendleton, 2015).
+
+## 2. Visual critique
+
+### Issue 1: Seasonal labels
+
+The x-axis labels seasons as numbers from 1 to 5, requiring readers to repeatedly consult the legend to identify the corresponding dates. This adds effort when interpreting seasonal patterns. Replacing the numbers with date ranges would make the timing immediately clear and allow comparisons without referring back to the legend.
+
+### Issue 2: Overlapping estimates and intervals
+
+The year-specific estimates overlap, while their confidence intervals are all drawn in black and sometimes offset from the corresponding points. This makes it difficult to identify which interval belongs to each year, particularly in the first three seasons. Separating years into panels and matching interval colours to their points would make the estimates and their uncertainty easier to interpret.
+
+### Issue 3: Pooled and year-specific results
+
+The all-years-combined estimates appear beside the year-specific results in the same plotting area, although they represent a different level of aggregation. Their position beyond season 5 may also confuse readers because it does not correspond to additional seasons. Placing these pooled estimates in a separate, clearly labelled panel would distinguish them from individual-year results while retaining the same seasonal labels and scale for comparison.
+
+## 3. Data acquisition and preparation
+
+The plotted estimates and confidence-interval endpoints were manually digitised from Figure 6 using PlotDigitizer. The original click-coordinate CSV was retained separately. The values are approximate graphical extractions, rather than raw observations from individual seals.
+
+The organised file contains one row for each year–season estimate, with separate columns for the estimate and lower and upper 95% confidence limits. The five pooled seasonal estimates are labelled "All years combined".
+
+```{r}
+#| label: import-digitised-data
+
+figure6_data <- read_csv(
+  here::here(
+    "data", "workshop3", "figure6_digitised.csv"
+  ),
+  col_types = cols(
+    year = col_character(),
+    season = col_integer(),
+    estimate = col_double(),
+    lower_ci = col_double(),
+    upper_ci = col_double()
+  )
+)
+
+# Validate structure, ranges and interval ordering
+stopifnot(
+  nrow(figure6_data) == 18,
+  !anyNA(figure6_data),
+  all(figure6_data$season %in% 1:5),
+  all(figure6_data$lower_ci >= 0),
+  all(figure6_data$upper_ci <= 1),
+  all(figure6_data$lower_ci <= figure6_data$estimate),
+  all(figure6_data$estimate <= figure6_data$upper_ci),
+  anyDuplicated(
+    figure6_data[c("year", "season")]
+  ) == 0
+)
+
+year_levels <- c(
+  "2008", "2009", "2010", "All years combined"
+)
+
+season_labels <- c(
+  "Before\n1 Jun",
+  "1–15\nJun",
+  "15–30\nJun",
+  "1–15\nJul",
+  "After\n15 Jul"
+)
+
+plot_data <- figure6_data %>%
+  mutate(
+    year = factor(year, levels = year_levels),
+    season_label = factor(
+      season,
+      levels = 1:5,
+      labels = season_labels
+    )
+  ) %>%
+  arrange(year, season)
+
+glimpse(plot_data)
+```
+
+Season labels follow the original figure's legend.
+No estimates were supplied for 2008 seasons 4–5; these
+remain absent rather than being assigned zero.
+
+## 4. Reconstructed figure
+
+The reconstruction separates the three years and pooled
+results into panels. Each panel uses the same axes, direct
+season labels and coloured confidence intervals.
+
+```{r}
+#| label: fig-reconstructed
+#| fig-width: 12
+#| fig-height: 8
+#| fig-cap: "Seasonal estimates of the proportion of time radio-tagged harbour seals spent in the monitored glacial inlets. Points and vertical intervals show estimates and 95% confidence intervals digitised approximately from Figure 6 of Blundell and Pendleton (2015). Panels distinguish 2008, 2009, 2010 and the published all-years-combined estimates. Missing estimates for 2008 seasons 4–5 are not plotted. Pooled values were extracted from the original figure rather than calculated as averages of annual estimates."
+
+panel_colours <- c(
+  "2008" = "#0072B2",
+  "2009" = "#D55E00",
+  "2010" = "#009E73",
+  "All years combined" = "#595959"
+)
+
+reconstructed_plot <- ggplot(
+  plot_data,
+  aes(
+    x = season_label,
+    y = estimate,
+    colour = year
+  )
+) +
+  geom_errorbar(
+    aes(ymin = lower_ci, ymax = upper_ci),
+    width = 0.12,
+    linewidth = 0.7
+  ) +
+  geom_point(size = 3) +
+  facet_wrap(
+    ~ year,
+    ncol = 2,
+    drop = FALSE
+  ) +
+  scale_colour_manual(values = panel_colours) +
+  scale_x_discrete(drop = FALSE) +
+  scale_y_continuous(
+    limits = c(0, 1),
+    breaks = seq(0, 1, 0.2),
+    labels = scales::label_percent(accuracy = 1)
+  ) +
+  labs(
+    x = "Season",
+    y = "Proportion of time in monitored glacial inlets",
+    subtitle = "Points: estimates | Intervals: 95% confidence intervals"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    legend.position = "none",
+    panel.grid.minor = element_blank(),
+    panel.grid.major.x = element_blank(),
+    strip.text = element_text(
+      face = "bold",
+      size = 12
+    ),
+    axis.text.x = element_text(size = 10),
+    panel.spacing = grid::unit(1.2, "lines"),
+    plot.subtitle = element_text(
+      margin = margin(b = 12)
+    )
+  )
+
+reconstructed_plot
+```
+
+## 5. Digitised estimates
+
+Values are displayed to three decimal places for readability;
+this does not imply equivalent measurement accuracy.
+
+```{r}
+#| label: digitised-table
+#| echo: false
+
+plot_data %>%
+  transmute(
+    Year = as.character(year),
+    Season = season,
+    Estimate = estimate,
+    `Lower 95% CI` = lower_ci,
+    `Upper 95% CI` = upper_ci
+  ) %>%
+  knitr::kable(
+    digits = 3,
+    caption = "Approximate estimates extracted from the published figure."
+  )
+```
+
+## 6. Evaluation of the redesign
+
+### Improvements in communication
+
+Direct date labels make the seasonal periods immediately understandable without consulting a separate legend. Separating years and pooled estimates into labelled panels reduces overlap and distinguishes the different levels of aggregation. Matching confidence-interval colours to their points also clarifies which uncertainty range belongs to each estimate. Although this layout requires comparisons across panels rather than within one plot, shared axes maintain a consistent scale and support those comparisons.
+
+### Biological interpretation
+
+Seasonal patterns differed among years. In 2008, estimated inlet use declined from before June to early June, then increased slightly in late June. In 2009, it generally declined towards July, with a temporary increase in late June. In contrast, 2010 estimates increased from early June to a peak in early July before falling sharply after mid-July. The pooled estimates were highest before June and lowest after mid-July. These are descriptive comparisons; confidence-interval overlap or separation alone does not establish statistically significant differences.
+
+### Limitations
+
+Digitisation introduces uncertainty from image resolution,
+axis calibration and manual point placement. The extracted
+confidence limits reproduce the published intervals
+approximately; they do not account for digitisation error.
+
+The pooled estimates were extracted separately and were
+not recalculated from the annual estimates. The digitised
+summary data cannot reproduce the original individual-level
+statistical analysis.
+
+## 7. Exporting the reconstructed figure
+
+```{r}
+#| label: export-figure
+
+dir.create(
+  here::here("outputs", "workshop3"),
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+ggsave(
+  filename = here::here(
+    "outputs", "workshop3",
+    "harbour_seal_reconstructed.png"
+  ),
+  plot = reconstructed_plot,
+  width = 12,
+  height = 8,
+  units = "in",
+  dpi = 300,
+  bg = "white"
+)
+
+ggsave(
+  filename = here::here(
+    "outputs", "workshop3",
+    "harbour_seal_reconstructed.pdf"
+  ),
+  plot = reconstructed_plot,
+  width = 12,
+  height = 8,
+  units = "in",
+  device = "pdf"
+)
+```
+
+## 8. Reproducibility and assistance
+
+To reproduce this report, open the RStudio project and
+render this Quarto document. Required inputs are the
+original figure and organised digitised CSV in
+`data/workshop3/`. Retain `plot-data.csv` as the record
+of the original extracted coordinates.
+
+```{r}
+#| label: session-information
+
+sessionInfo()
+```
+
+## References
+
+Blundell, G. M., & Pendleton, G. W. (2015).
+Factors affecting haul-out behavior of harbor seals
+(*Phoca vitulina*) in tidewater glacier inlets in Alaska:
+Can tourism vessels and seals coexist?
+*PLOS ONE, 10*(5), e0125486.
+https://doi.org/10.1371/journal.pone.0125486
+
+PlotDigitizer. https://plotdigitizer.com/
