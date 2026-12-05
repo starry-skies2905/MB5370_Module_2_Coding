@@ -1,0 +1,225 @@
+---
+title: "Marine-mammal catches in Queensland’s Shark Control Program"
+subtitle: "A briefing note for fisheries managers"
+author: "Nur Imannina Binti Adam"
+format:
+  html:
+    toc: true
+    code-fold: true
+    embed-resources: true
+execute:
+  warning: false
+  message: false
+---
+
+## Background and management question
+
+Queensland’s Shark Control Program records catches of target and non-target animals, including marine mammals. Examining these records can help fisheries managers identify where recorded interactions are concentrated and whether patterns change over time. However, catch totals must be interpreted alongside information about equipment deployment and monitoring effort.
+
+This briefing asks: **How have recorded marine-mammal catches in Queensland’s Shark Control Program varied over time and among programme areas?**
+
+The analysis describes recorded catches rather than population abundance, capture rates or mortality. Its purpose is to identify patterns that could guide further investigation.
+
+## Data source and scope
+
+The data were obtained from the Queensland Government’s *Fisheries Queensland’s Shark Control Program information and data* collection:
+
+<https://www.data.qld.gov.au/dataset/fisheries-queensland-s-shark-control-program-information-and-data>
+
+The downloaded CSV contains catch records identified by calendar year, month, programme area, species and other attributes. The `NumberCaught` column gives the number of animals represented by each record; consequently, catch totals were calculated by summing this column rather than counting rows.
+
+This analysis includes records classified as `MAMMAL` from 1996–2025. Records from 2026 were excluded because the downloaded export extends only through October of that year. The analysis combines the marine-mammal categories as recorded in the source and does not attempt to resolve uncertain species identifications.
+
+The original CSV was retained unchanged in the project’s `data/workshop3/qfish/` directory.
+
+**Date accessed:** [2026-12-06].
+
+## Data preparation
+
+The CSV was imported into R, and its column names, variable classes and example records were inspected. Relevant columns were selected and renamed to provide consistent variable names. Extra whitespace was removed from area and species names, and the species-group labels were standardised to uppercase.
+
+Checks confirmed that the year, programme area, species group and recorded catch count contained no missing values, and that catch counts were non-negative. Records were then restricted to the selected period and the marine-mammal category.
+
+Each row was retained as a source record. Rows sharing an area and year were not treated automatically as duplicates because they may describe different species, months, gear or catch outcomes.
+
+```{r}
+library(tidyverse)
+library(here)
+
+# Import the original export without modifying the source file.
+raw_catches <- read_csv(
+  here("data", "workshop3", "qfish", "shark_control_catches.csv"),
+  show_col_types = FALSE
+)
+
+# Inspect column names, variable types and example records.
+glimpse(raw_catches)
+
+# Select relevant columns and standardise text.
+clean_catches <- raw_catches |>
+  transmute(
+    year = as.integer(Year),
+    month = as.integer(Month),
+    area = str_squish(Area),
+    species_group = str_to_upper(str_squish(SpeciesGroup)),
+    common_name = str_squish(CommonName),
+    scientific_name = str_squish(ScientificName),
+    number_caught = NumberCaught
+  )
+
+# Check the fields needed for this analysis.
+stopifnot(
+  !anyNA(clean_catches$year),
+  !anyNA(clean_catches$area),
+  !anyNA(clean_catches$species_group),
+  !anyNA(clean_catches$number_caught),
+  all(clean_catches$number_caught >= 0)
+)
+
+# Exclude the incomplete 2026 calendar year.
+analysis_catches <- clean_catches |>
+  filter(between(year, 1996, 2025))
+
+# Retain marine-mammal records.
+mammal_catches <- analysis_catches |>
+  filter(species_group == "MAMMAL")
+
+# Sum the recorded count column: rows can contain multiple catches.
+mammal_catches |>
+  summarise(total_recorded_catches = sum(number_caught))
+```
+
+## Summary methods
+
+Recorded catches were summed by programme area across 1996–2025 to compare cumulative totals. A second summary grouped records by programme area and calendar year to examine temporal patterns.
+
+Missing area–year combinations were retained as missing values in the plotting dataset. They were not automatically converted to zero because the absence of a marine-mammal record alone does not establish that monitoring was complete and no animals were caught. Programme areas without recorded marine-mammal catches during the selected period are therefore absent from the table and figure.
+
+## Recorded catches by programme area
+
+```{r}
+# Annual totals across all programme areas.
+annual_summary <- mammal_catches |>
+  group_by(year) |>
+  summarise(
+    recorded_catches = sum(number_caught),
+    .groups = "drop"
+  )
+
+# Totals by area across the selected period.
+area_summary <- mammal_catches |>
+  group_by(area) |>
+  summarise(
+    recorded_catches = sum(number_caught),
+    .groups = "drop"
+  ) |>
+  arrange(desc(recorded_catches))
+
+knitr::kable(
+  area_summary,
+  col.names = c("Programme area", "Recorded marine-mammal catches"),
+  caption = "Recorded marine-mammal catches by area, 1996–2025."
+)
+```
+
+Across the selected period, the export contained 588 recorded marine-mammal catches. The Gold Coast accounted for 284 catches, approximately 48% of the total. Sunshine Coast North recorded 129 catches, followed by Rainbow Beach with 75 and Sunshine Coast South with 50.
+
+These cumulative totals identify where recorded catches were concentrated. They do not account for differences in monitoring duration, equipment numbers, gear type or deployment effort among areas.
+
+## Temporal patterns
+
+The figure presents annual recorded catches in separate panels for each programme area. A common vertical scale supports comparison of absolute counts among areas. Points identify annual totals, while lines connect consecutive years with recorded catches. Gaps are preserved where no marine-mammal catch record was available.
+
+```{r}
+#| label: fig-mammal-catches
+#| fig-width: 12
+#| fig-height: 13
+#| out-width: "100%"
+#| fig-cap: "Annual recorded marine-mammal catches by Queensland Shark Control Program area, 1996–2025. Counts were summed from the NumberCaught field. Gaps indicate years without a marine-mammal catch record in this export and were not assigned zero. Areas without recorded marine-mammal catches during the selected period are omitted. Counts are not adjusted for deployment effort."
+
+# Summarise recorded mammal catches for each area and year.
+area_annual <- mammal_catches |>
+  group_by(area, year) |>
+  summarise(
+    recorded_catches = sum(number_caught),
+    .groups = "drop"
+  )
+
+# Include missing years as NA so lines do not bridge gaps.
+area_annual <- area_annual |>
+  group_by(area) |>
+  complete(year = 1996:2025) |>
+  ungroup()
+
+# Custom theme for the briefing figure.
+theme_briefing <- function() {
+  theme_minimal(base_size = 12) +
+    theme(
+      panel.grid.minor = element_blank(),
+      strip.text = element_text(face = "bold"),
+      plot.title = element_text(face = "bold"),
+      plot.caption = element_text(hjust = 0),
+      axis.title = element_text(face = "bold")
+    )
+}
+
+catch_plot <- ggplot(
+  area_annual,
+  aes(x = year, y = recorded_catches)
+) +
+  geom_line(colour = "#236B8E", linewidth = 0.6) +
+  geom_point(colour = "#236B8E", size = 1.7) +
+  facet_wrap(~ area, ncol = 2) +
+  scale_x_continuous(breaks = c(1996, 2005, 2015, 2025)) +
+  scale_y_continuous(
+    breaks = scales::breaks_pretty(),
+    limits = c(0, NA)
+  ) +
+  labs(
+  title = "Recorded marine-mammal catches by programme area",
+  subtitle = "Queensland Shark Control Program, 1996–2025",
+  x = "Calendar year",
+  y = "Recorded marine-mammal catches (number)"
+  ) +
+  theme_briefing()
+
+catch_plot
+```
+
+### Interpretation
+
+Recorded marine-mammal catches varied among programme areas and years. The Gold Coast had the largest cumulative total and showed fluctuations throughout the period. Sunshine Coast North showed a marked increase towards the end of the series, whereas several other areas had only occasional recorded catches.
+
+The shared vertical scale makes differences in absolute counts visible, although it makes small changes in areas with few recorded catches less prominent. Gaps should not be interpreted as confirmed zero-catch years.
+
+## Management implications
+
+The concentration of recorded catches on the Gold Coast and the recent increase in Sunshine Coast North provide priorities for further review. Managers could examine which species, gear types, beaches and months contributed to these patterns and whether equipment deployment or reporting practices changed over the same period.
+
+Comparisons would be strengthened by incorporating an appropriate measure of fishing effort, such as net-days or drumline-days, with gear types considered separately. This would help assess whether changes in recorded catches reflect changes in exposure to equipment.
+
+## Limitations
+
+This analysis uses recorded catch counts without adjusting for deployment effort. Higher counts could reflect greater equipment exposure, differences in animal occurrence, reporting practices or a combination of these factors. The results therefore cannot establish differences in population abundance or capture risk.
+
+Marine mammals were combined into one group, which may conceal different patterns among dolphins and whales. Some records also have less specific taxonomic identifications, limiting species-level interpretation.
+
+Missing area–year records were not assigned zero. This avoids assuming complete monitoring but means the figure does not provide a confirmed zero-catch history for every programme area.
+
+Finally, catches are not equivalent to deaths. The analysis did not examine animal condition or fate, so the reported totals must not be described as mortality.
+
+## Reproducibility
+
+The accompanying Quarto source document contains the code used to import, check, summarise and visualise the data. File paths are defined relative to the RStudio project using the `here` package.
+
+To reproduce the analysis, place the supplied raw CSV at `data/workshop3/qfish/shark_control_catches.csv`, open the project and render this document. The required R packages are `tidyverse`, `here` and `knitr`. The raw data and Quarto source should be distributed together while preserving this folder structure.
+
+The software versions used to generate this report are recorded below.
+
+```{r}
+#| label: session-information
+#| code-fold: true
+
+sessionInfo()
+```
+
