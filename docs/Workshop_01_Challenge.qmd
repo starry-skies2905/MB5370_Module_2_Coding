@@ -1,0 +1,132 @@
+---
+title: "Workshop 01 Challenge"
+author: "Nur Imannina Binti Adam"
+format: html
+editor: visual
+---
+
+---
+title: "Workshop 1 Challenge"
+author: "Nur Imannina Binti Adam"
+format:
+  html:
+    embed-resources: true
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+library(tidyverse)
+library(palmerpenguins)
+```
+
+::: {layout-ncol=2}
+
+```{r}
+#| label: body-mass-summary
+#| echo: false
+
+penguins %>%
+  group_by(species, island) %>%
+  summarise(
+    mean_body_mass_g = mean(body_mass_g, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  knitr::kable(
+    digits = 1,
+    col.names = c("Species", "Island", "Mean body mass (g)")
+  )
+```
+
+```{r}
+#| label: body-mass-boxplot
+#| echo: false
+#| fig-width: 7
+#| fig-height: 5
+
+penguins %>%
+  ggplot(aes(
+    x = species,
+    y = body_mass_g,
+    fill = island
+  )) +
+  geom_boxplot(na.rm = TRUE) +
+  labs(
+    x = "Species",
+    y = "Body mass (g)",
+    fill = "Island"
+  ) +
+  theme_minimal()
+```
+
+## Penguin body mass: means and standard errors
+
+```{r}
+#| label: mass-summary-setup
+#| message: false
+
+library(tidyverse)
+library(palmerpenguins)
+
+mass_summary <- penguins %>%
+  filter(!is.na(sex), !is.na(body_mass_g)) %>%
+  group_by(species, sex) %>%
+  summarise(
+    n = n(),
+    mean_mass = mean(body_mass_g),
+    sd_mass = sd(body_mass_g),
+    .groups = "drop"
+  ) %>%
+  mutate(se_mass = sd_mass / sqrt(n))
+```
+
+::: {layout-ncol=2}
+
+```{r}
+#| label: mass-summary-table
+#| echo: false
+
+mass_summary %>%
+  knitr::kable(
+    digits = 1,
+    col.names = c(
+      "Species", "Sex", "n",
+      "Mean (g)", "SD (g)", "SE (g)"
+    )
+  )
+```
+
+```{r}
+#| label: mass-standard-error-plot
+#| echo: false
+#| fig-width: 7
+#| fig-height: 5
+
+ggplot(
+  mass_summary,
+  aes(x = species, y = mean_mass, colour = sex)
+) +
+  geom_point(
+    position = position_dodge(width = 0.4),
+    size = 3
+  ) +
+  geom_errorbar(
+    aes(
+      ymin = mean_mass - se_mass,
+      ymax = mean_mass + se_mass
+    ),
+    position = position_dodge(width = 0.4),
+    width = 0.15
+  ) +
+  labs(
+    x = "Species",
+    y = "Mean body mass (g)",
+    colour = "Sex",
+    caption = "Points show means; error bars show ±1 standard error."
+  ) +
+  theme_minimal()
+```
+
+:::
+:::
