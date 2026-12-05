@@ -160,3 +160,58 @@ ggsave("outputs/mass_compare_plot.png",
   plot = mass_compare_plot, 
   width = 120, height = 120, 
   units = "mm", dpi = 300)
+
+mass_summary <- penguins %>%
+  filter(!is.na(body_mass_g)) %>%
+  group_by(species, island) %>%
+  summarise(
+    n = n(),
+    mean_mass = mean(body_mass_g),
+    sd_mass = sd(body_mass_g),
+    .groups = "drop"
+  ) %>%
+  mutate(se_mass = sd_mass / sqrt(n))
+
+mass_summary
+
+ggplot(
+  mass_summary,
+  aes(x = species, y = mean_mass, colour = island)
+) +
+  geom_point(position = position_dodge(0.4), size = 3) +
+  geom_errorbar(
+    aes(
+      ymin = mean_mass - sd_mass,
+      ymax = mean_mass + sd_mass
+    ),
+    position = position_dodge(0.4),
+    width = 0.15
+  ) +
+  labs(
+    x = "Species",
+    y = "Mean body mass (g)",
+    colour = "Island",
+    subtitle = "Error bars: ±1 standard deviation"
+  ) +
+  theme_minimal()
+
+ggplot(
+  mass_summary,
+  aes(x = species, y = mean_mass, colour = island)
+) +
+  geom_point(position = position_dodge(0.4), size = 3) +
+  geom_errorbar(
+    aes(
+      ymin = mean_mass - se_mass,
+      ymax = mean_mass + se_mass
+    ),
+    position = position_dodge(0.4),
+    width = 0.15
+  ) +
+  labs(
+    x = "Species",
+    y = "Mean body mass (g)",
+    colour = "Island",
+    subtitle = "Error bars: ±1 standard error"
+  ) +
+  theme_minimal()
